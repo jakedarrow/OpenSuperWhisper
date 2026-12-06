@@ -21,10 +21,14 @@ class MicrophoneService: ObservableObject {
     
     /// The profile currently deciding the mic (nil: fallback or manual pick).
     @Published private(set) var activeProfile: MicProfile?
-    /// A mic picked by hand. It latches until the set of connected devices
-    /// changes or another mic is picked.
+    /// A mic picked by hand. It holds until the automatic choice changes
+    /// (a profile's device comes or goes), its mic disappears, or another mic
+    /// is picked.
     @Published private(set) var manualOverride: AudioDevice?
-    private var manualOverrideSetup: Set<String> = []
+    /// The automatic choice when the manual pick was made. Changes that don't
+    /// affect it, such as a monitor sleeping and dropping its HDMI audio
+    /// device, keep the manual pick.
+    private var manualOverrideBaseline: String?
     
     private var deviceListListener: AudioObjectPropertyListenerBlock?
     
@@ -166,9 +170,10 @@ class MicrophoneService: ObservableObject {
     }
     
     private func updateCurrentMicrophone() {
-        // A manual pick holds until the setup changes (or its mic vanishes).
+        // A manual pick holds until the automatic choice changes (or its mic
+        // vanishes).
         if manualOverride != nil,
-           manualOverrideSetup != connectedSetup || liveMicrophone(manualOverride) == nil {
+           automaticMicrophone()?.id != manualOverrideBaseline || liveMicrophone(manualOverride) == nil {
             manualOverride = nil
         }
         
@@ -221,7 +226,7 @@ class MicrophoneService: ObservableObject {
             manualOverride = nil
         } else {
             manualOverride = device
-            manualOverrideSetup = connectedSetup
+            manualOverrideBaseline = automatic?.id
         }
         updateCurrentMicrophone()
         

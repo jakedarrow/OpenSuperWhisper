@@ -1234,7 +1234,7 @@ struct MicrophonePickerIconView: View {
         HStack(spacing: 6) {
             if microphoneService.manualOverride != nil {
                 Image(systemName: "hand.point.up.left")
-                Text("Manual pick until devices change")
+                Text("Manual pick until your setup changes")
                 Spacer()
                 Button("Back to auto") { microphoneService.clearManualOverride() }
                     .buttonStyle(.link)
