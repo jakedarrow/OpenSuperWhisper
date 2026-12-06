@@ -1200,11 +1200,11 @@ struct MicrophonePickerIconView: View {
                 Divider().padding(.vertical, 4)
                 Button(action: {
                     showMenu = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { microphoneService.isProfileEditorShown = true }
+                    MicProfilesWindow.show()
                 }) {
                     HStack {
                         Image(systemName: "slider.horizontal.3")
-                        Text("Edit profiles…")
+                        Text("Edit mic profiles…")
                         Spacer()
                     }
                     .padding(.horizontal, 12)
@@ -1215,9 +1215,6 @@ struct MicrophonePickerIconView: View {
             }
             .frame(minWidth: 260)
             .padding(.vertical, 8)
-        }
-        .sheet(isPresented: $microphoneService.isProfileEditorShown) {
-            MicrophoneProfilesView(microphoneService: microphoneService)
         }
     }
     
@@ -1280,9 +1277,34 @@ struct MicrophonePickerIconView: View {
 }
 
 /// Ordered "when this device is connected, use this mic" rules.
+/// The mic profile editor in its own panel: it's wider than the main window,
+/// so a sheet attached to that window would be clipped. A panel (not a plain
+/// window) so AppDelegate doesn't adopt it as the main window.
+enum MicProfilesWindow {
+    private static var panel: NSPanel?
+
+    static func show() {
+        if panel == nil {
+            let hosting = NSHostingController(rootView: MicrophoneProfilesView(
+                microphoneService: .shared,
+                onDone: { panel?.close() }
+            ))
+            let newPanel = NSPanel(contentViewController: hosting)
+            newPanel.title = "Mic Profiles"
+            newPanel.styleMask = [.titled, .closable]
+            newPanel.hidesOnDeactivate = false
+            newPanel.isReleasedWhenClosed = false
+            newPanel.center()
+            panel = newPanel
+        }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        panel?.makeKeyAndOrderFront(nil)
+    }
+}
+
 struct MicrophoneProfilesView: View {
     @ObservedObject var microphoneService: MicrophoneService
-    @Environment(\.dismiss) private var dismiss
+    var onDone: () -> Void
     @State private var newTriggerID = ""
     @State private var newMicrophoneID = ""
     
@@ -1317,7 +1339,7 @@ struct MicrophoneProfilesView: View {
             
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }
+                Button("Done") { onDone() }
                     .keyboardShortcut(.defaultAction)
             }
         }

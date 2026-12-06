@@ -64,5 +64,9 @@ if [[ "$1" == "--run" ]]; then
     # Two copies fight over the hotkey and the shared settings.
     pkill -x OpenSuperWhisper 2>/dev/null && sleep 1 || true
     echo "Launching $APP (log: build/dev.log)"
-    "$APP/Contents/MacOS/OpenSuperWhisper" > build/dev.log 2>&1 &!
+    # Launch through LaunchServices, not by running the binary: a process
+    # started from a terminal has the terminal as its "responsible" app, so
+    # macOS checks the terminal's Accessibility grant instead of this app's.
+    : > build/dev.log
+    open -n -a "$PWD/$APP" --stdout "$PWD/build/dev.log" --stderr "$PWD/build/dev.log"
 fi

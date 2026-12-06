@@ -322,7 +322,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
         
         submenu.addItem(NSMenuItem.separator())
-        let editProfiles = NSMenuItem(title: "Edit Profiles…", action: #selector(editMicrophoneProfiles), keyEquivalent: "")
+        let editProfiles = NSMenuItem(title: "Edit Mic Profiles…", action: #selector(editMicrophoneProfiles), keyEquivalent: "")
         editProfiles.target = self
         submenu.addItem(editProfiles)
         
@@ -347,8 +347,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
     
     @objc private func editMicrophoneProfiles() {
-        showMainWindow()
-        microphoneService.isProfileEditorShown = true
+        MicProfilesWindow.show()
     }
     
     @objc private func statusBarButtonClicked(_ sender: Any) {
