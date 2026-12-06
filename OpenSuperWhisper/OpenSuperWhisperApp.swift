@@ -204,7 +204,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
     
     private func observeMicrophoneChanges() {
-        microphoneObserver = microphoneService.$availableMicrophones
+        // Rebuild on any change (device list, active mic, dock state);
+        // objectWillChange fires before the new values land, so hop to the
+        // next runloop turn and coalesce bursts (docking adds many devices).
+        microphoneObserver = microphoneService.objectWillChange
+            .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
             .sink { [weak self] _ in
                 self?.updateStatusBarMenu()
             }
@@ -244,7 +248,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         transcriptionLanguageItem.submenu = languageSubmenu
         menu.addItem(transcriptionLanguageItem)
         
-        // Listen for language preference changes
+        // Listen for language preference changes (the menu is rebuilt often,
+        // so drop the previous registration instead of stacking duplicates).
+        NotificationCenter.default.removeObserver(self, name: .appPreferencesLanguageChanged, object: nil)
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(languagePreferenceChanged),

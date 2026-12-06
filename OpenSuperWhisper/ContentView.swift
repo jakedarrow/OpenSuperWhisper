@@ -1165,6 +1165,9 @@ struct TranscriptionView: View {
 struct MicrophonePickerIconView: View {
     @ObservedObject var microphoneService: MicrophoneService
     @State private var showMenu = false
+    @State private var showProfiles = false
+    @State private var suggestion: MicrophoneService.ProfileSuggestion?
+    @State private var suggestionTriggerID: String = ""
     @Environment(\.colorScheme) private var colorScheme
     
     private var builtInMicrophones: [MicrophoneService.AudioDevice] {
@@ -1177,6 +1180,7 @@ struct MicrophonePickerIconView: View {
     
     var body: some View {
         Button(action: {
+            suggestion = nil
             showMenu.toggle()
         }) {
             Image(systemName: microphoneService.availableMicrophones.isEmpty ? "mic.slash" : "mic.fill")
@@ -1194,59 +1198,313 @@ struct MicrophonePickerIconView: View {
         .help(microphoneService.currentMicrophone?.displayName ?? "Select microphone")
         .popover(isPresented: $showMenu, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 0) {
-                if microphoneService.availableMicrophones.isEmpty {
-                    Text("No microphones available")
-                        .foregroundColor(.secondary)
-                        .padding()
+                if let suggestion {
+                    suggestionView(suggestion)
                 } else {
-                    ForEach(builtInMicrophones) { microphone in
-                        Button(action: {
-                            microphoneService.selectMicrophone(microphone)
-                            showMenu = false
-                        }) {
-                            HStack {
-                                Text(microphone.displayName)
-                                Spacer()
-                                if let current = microphoneService.currentMicrophone,
-                                   current.id == microphone.id {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
+                    statusView
+                    Divider().padding(.vertical, 4)
+                    microphoneList
+                    Divider().padding(.vertical, 4)
+                    Button(action: {
+                        showMenu = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { showProfiles = true }
+                    }) {
+                        HStack {
+                            Image(systemName: "slider.horizontal.3")
+                            Text("Edit profiles…")
+                            Spacer()
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                     }
-                    
-                    if !builtInMicrophones.isEmpty && !externalMicrophones.isEmpty {
-                        Divider()
-                            .padding(.vertical, 4)
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(minWidth: 260)
+            .padding(.vertical, 8)
+        }
+        .sheet(isPresented: $showProfiles) {
+            MicrophoneProfilesView(microphoneService: microphoneService)
+        }
+    }
+    
+    @ViewBuilder
+    private var statusView: some View {
+        HStack(spacing: 6) {
+            if microphoneService.manualOverride != nil {
+                Image(systemName: "hand.point.up.left")
+                Text("Manual pick until devices change")
+                Spacer()
+                Button("Back to auto") { microphoneService.clearManualOverride() }
+                    .buttonStyle(.link)
+            } else if let profile = microphoneService.activeProfile {
+                Image(systemName: "bolt.fill")
+                Text("Auto: \(microphoneService.label(for: profile.trigger)) connected")
+            } else {
+                Image(systemName: "bolt.fill")
+                Text("Auto: default mic")
+            }
+        }
+        .font(.caption)
+        .foregroundColor(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+    }
+    
+    @ViewBuilder
+    private var microphoneList: some View {
+        if microphoneService.availableMicrophones.isEmpty {
+            Text("No microphones available")
+                .foregroundColor(.secondary)
+                .padding()
+        } else {
+            ForEach(builtInMicrophones) { microphoneRow($0) }
+            if !builtInMicrophones.isEmpty && !externalMicrophones.isEmpty {
+                Divider().padding(.vertical, 4)
+            }
+            ForEach(externalMicrophones) { microphoneRow($0) }
+        }
+    }
+    
+    private func microphoneRow(_ microphone: MicrophoneService.AudioDevice) -> some View {
+        Button(action: {
+            if let offer = microphoneService.selectMicrophone(microphone) {
+                suggestionTriggerID = offer.defaultTrigger?.id ?? ""
+                suggestion = offer
+            } else {
+                showMenu = false
+            }
+        }) {
+            HStack {
+                Text(microphone.displayName)
+                Spacer()
+                if microphoneService.currentMicrophone?.id == microphone.id {
+                    Image(systemName: "checkmark")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private func suggestionView(_ offer: MicrophoneService.ProfileSuggestion) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Always use \(offer.microphone.displayName)")
+                .font(.headline)
+            if offer.triggers.isEmpty {
+                Text("when no external audio devices are connected?")
+                    .foregroundColor(.secondary)
+            } else if offer.triggers.count == 1, let only = offer.triggers.first {
+                Text("whenever \(only.label) is connected?")
+                    .foregroundColor(.secondary)
+            } else {
+                HStack {
+                    Text("whenever")
+                    Picker("", selection: $suggestionTriggerID) {
+                        ForEach(offer.triggers) { Text($0.label).tag($0.id) }
                     }
-                    
-                    ForEach(externalMicrophones) { microphone in
-                        Button(action: {
-                            microphoneService.selectMicrophone(microphone)
-                            showMenu = false
-                        }) {
-                            HStack {
-                                Text(microphone.displayName)
-                                Spacer()
-                                if let current = microphoneService.currentMicrophone,
-                                   current.id == microphone.id {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                    .labelsHidden()
+                    .fixedSize()
+                    Text("is connected?")
+                }
+                .foregroundColor(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button("Just this time") {
+                    suggestion = nil
+                    showMenu = false
+                }
+                Button("Always") {
+                    if offer.triggers.isEmpty {
+                        microphoneService.setFallbackMicrophone(offer.microphone)
+                    } else if let trigger = offer.triggers.first(where: { $0.id == suggestionTriggerID }) ?? offer.triggers.first {
+                        microphoneService.saveProfile(trigger: trigger, microphone: offer.microphone)
+                    }
+                    suggestion = nil
+                    showMenu = false
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(12)
+        .frame(width: 320)
+    }
+}
+
+/// Ordered "when this device is connected, use this mic" rules.
+struct MicrophoneProfilesView: View {
+    @ObservedObject var microphoneService: MicrophoneService
+    @Environment(\.dismiss) private var dismiss
+    @State private var newTriggerID = ""
+    @State private var newMicrophoneID = ""
+    
+    private static let builtInTag = "__builtin__"
+    
+    private var unusedTriggers: [MicrophoneService.ConnectedDevice] {
+        microphoneService.connectedDevices.filter { device in
+            !microphoneService.profiles.contains { $0.trigger.id == device.id }
+        }
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Microphone profiles").font(.title3).bold()
+                Text("The first profile whose device is connected picks the mic. Drag to reorder.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+            }
+            
+            List {
+                ForEach(Array(microphoneService.profiles.enumerated()), id: \.element.id) { index, profile in
+                    profileRow(index: index, profile: profile)
+                }
+                .onMove { microphoneService.moveProfiles(fromOffsets: $0, toOffset: $1) }
+                
+                fallbackRow
+            }
+            .frame(minHeight: 200)
+            
+            addRow
+            
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 640, height: 440)
+        .onAppear(perform: resetNewRow)
+    }
+    
+    private func isConnected(_ trigger: MicrophoneService.ConnectedDevice) -> Bool {
+        microphoneService.connectedDevices.contains { $0.id == trigger.id }
+    }
+    
+    private func profileRow(index: Int, profile: MicrophoneService.MicProfile) -> some View {
+        let isActive = microphoneService.activeProfile?.id == profile.id
+        return HStack(spacing: 10) {
+            Text("\(index + 1)")
+                .font(.callout.monospacedDigit())
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(isActive ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.15)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("When \(microphoneService.label(for: profile.trigger)) is connected")
+                Text(isActive ? "Active now" : (isConnected(profile.trigger) ? "Connected, lower priority" : "Not connected"))
+                    .font(.caption)
+                    .foregroundColor(isActive ? .accentColor : .secondary)
+            }
+            Spacer()
+            Picker("", selection: Binding(
+                get: { profile.microphone.id },
+                set: { id in
+                    if let mic = microphoneService.availableMicrophones.first(where: { $0.id == id }) {
+                        microphoneService.setProfileMicrophone(profile.id, mic)
+                    }
+                }
+            )) {
+                microphoneOptions(including: profile.microphone)
+            }
+            .labelsHidden()
+            .frame(width: 190)
+            Button(role: .destructive) {
+                microphoneService.deleteProfile(profile.id)
+            } label: {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.borderless)
+            .help("Delete profile")
+        }
+        .padding(.vertical, 2)
+    }
+    
+    private var fallbackRow: some View {
+        let isActive = microphoneService.activeProfile == nil && microphoneService.manualOverride == nil
+        return HStack(spacing: 10) {
+            Image(systemName: "arrow.turn.down.right")
+                .frame(width: 22, height: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Otherwise")
+                Text(isActive ? "Active now" : "When no profile matches")
+                    .font(.caption)
+                    .foregroundColor(isActive ? .accentColor : .secondary)
+            }
+            Spacer()
+            Picker("", selection: Binding(
+                get: { microphoneService.fallbackMicrophone?.id ?? Self.builtInTag },
+                set: { id in
+                    microphoneService.setFallbackMicrophone(
+                        microphoneService.availableMicrophones.first { $0.id == id && id != Self.builtInTag }
+                    )
+                }
+            )) {
+                Text("Built-in microphone").tag(Self.builtInTag)
+                Divider()
+                microphoneOptions(including: microphoneService.fallbackMicrophone)
+            }
+            .labelsHidden()
+            .frame(width: 190)
+            Color.clear.frame(width: 16)
+        }
+        .padding(.vertical, 2)
+        .moveDisabled(true)
+    }
+    
+    @ViewBuilder
+    private func microphoneOptions(including current: MicrophoneService.AudioDevice?) -> some View {
+        ForEach(microphoneService.availableMicrophones) { mic in
+            Text(mic.displayName).tag(mic.id)
+        }
+        if let current, !microphoneService.availableMicrophones.contains(where: { $0.id == current.id }) {
+            Text("\(current.displayName) (not connected)").tag(current.id)
+        }
+    }
+    
+    @ViewBuilder
+    private var addRow: some View {
+        if unusedTriggers.isEmpty {
+            Text(microphoneService.connectedDevices.isEmpty
+                 ? "Connect a device (dock, audio interface, headset) to add a profile for it."
+                 : "Every connected device already has a profile.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+        } else {
+            HStack(spacing: 8) {
+                Text("When")
+                Picker("", selection: $newTriggerID) {
+                    ForEach(unusedTriggers) { Text($0.label).tag($0.id) }
+                }
+                .labelsHidden()
+                .frame(width: 210)
+                Text("is connected, use")
+                Picker("", selection: $newMicrophoneID) {
+                    ForEach(microphoneService.availableMicrophones) { Text($0.displayName).tag($0.id) }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+                Button("Add") {
+                    if let trigger = unusedTriggers.first(where: { $0.id == newTriggerID }),
+                       let mic = microphoneService.availableMicrophones.first(where: { $0.id == newMicrophoneID }) {
+                        microphoneService.addProfile(trigger: trigger, microphone: mic)
+                        resetNewRow()
                     }
                 }
             }
-            .frame(minWidth: 200)
-            .padding(.vertical, 8)
+            .onChange(of: microphoneService.connectedDevices) { _ in resetNewRow() }
+        }
+    }
+    
+    private func resetNewRow() {
+        if !unusedTriggers.contains(where: { $0.id == newTriggerID }) {
+            newTriggerID = unusedTriggers.first?.id ?? ""
+        }
+        if !microphoneService.availableMicrophones.contains(where: { $0.id == newMicrophoneID }) {
+            newMicrophoneID = microphoneService.currentMicrophone?.id ?? microphoneService.availableMicrophones.first?.id ?? ""
         }
     }
 }
