@@ -1166,8 +1166,6 @@ struct MicrophonePickerIconView: View {
     @ObservedObject var microphoneService: MicrophoneService
     @State private var showMenu = false
     @State private var showProfiles = false
-    @State private var suggestion: MicrophoneService.ProfileSuggestion?
-    @State private var suggestionTriggerID: String = ""
     @Environment(\.colorScheme) private var colorScheme
     
     private var builtInMicrophones: [MicrophoneService.AudioDevice] {
@@ -1180,7 +1178,6 @@ struct MicrophonePickerIconView: View {
     
     var body: some View {
         Button(action: {
-            suggestion = nil
             showMenu.toggle()
         }) {
             Image(systemName: microphoneService.availableMicrophones.isEmpty ? "mic.slash" : "mic.fill")
@@ -1198,28 +1195,24 @@ struct MicrophonePickerIconView: View {
         .help(microphoneService.currentMicrophone?.displayName ?? "Select microphone")
         .popover(isPresented: $showMenu, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 0) {
-                if let suggestion {
-                    suggestionView(suggestion)
-                } else {
-                    statusView
-                    Divider().padding(.vertical, 4)
-                    microphoneList
-                    Divider().padding(.vertical, 4)
-                    Button(action: {
-                        showMenu = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { showProfiles = true }
-                    }) {
-                        HStack {
-                            Image(systemName: "slider.horizontal.3")
-                            Text("Edit profiles…")
-                            Spacer()
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .contentShape(Rectangle())
+                statusView
+                Divider().padding(.vertical, 4)
+                microphoneList
+                Divider().padding(.vertical, 4)
+                Button(action: {
+                    showMenu = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { showProfiles = true }
+                }) {
+                    HStack {
+                        Image(systemName: "slider.horizontal.3")
+                        Text("Edit profiles…")
+                        Spacer()
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
             .frame(minWidth: 260)
             .padding(.vertical, 8)
@@ -1269,12 +1262,8 @@ struct MicrophonePickerIconView: View {
     
     private func microphoneRow(_ microphone: MicrophoneService.AudioDevice) -> some View {
         Button(action: {
-            if let offer = microphoneService.selectMicrophone(microphone) {
-                suggestionTriggerID = offer.defaultTrigger?.id ?? ""
-                suggestion = offer
-            } else {
-                showMenu = false
-            }
+            microphoneService.selectMicrophone(microphone)
+            showMenu = false
         }) {
             HStack {
                 Text(microphone.displayName)
@@ -1288,50 +1277,6 @@ struct MicrophonePickerIconView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-    
-    private func suggestionView(_ offer: MicrophoneService.ProfileSuggestion) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Always use \(offer.microphone.displayName)")
-                .font(.headline)
-            if offer.triggers.isEmpty {
-                Text("when no external audio devices are connected?")
-                    .foregroundColor(.secondary)
-            } else if offer.triggers.count == 1, let only = offer.triggers.first {
-                Text("whenever \(only.label) is connected?")
-                    .foregroundColor(.secondary)
-            } else {
-                HStack {
-                    Text("whenever")
-                    Picker("", selection: $suggestionTriggerID) {
-                        ForEach(offer.triggers) { Text($0.label).tag($0.id) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    Text("is connected?")
-                }
-                .foregroundColor(.secondary)
-            }
-            HStack {
-                Spacer()
-                Button("Just this time") {
-                    suggestion = nil
-                    showMenu = false
-                }
-                Button("Always") {
-                    if offer.triggers.isEmpty {
-                        microphoneService.setFallbackMicrophone(offer.microphone)
-                    } else if let trigger = offer.triggers.first(where: { $0.id == suggestionTriggerID }) ?? offer.triggers.first {
-                        microphoneService.saveProfile(trigger: trigger, microphone: offer.microphone)
-                    }
-                    suggestion = nil
-                    showMenu = false
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(12)
-        .frame(width: 320)
     }
 }
 

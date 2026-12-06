@@ -39,14 +39,6 @@ class MicrophoneService: ObservableObject {
         var microphone: AudioDevice
     }
     
-    /// Offered after a manual pick: make this pick automatic. An empty
-    /// `triggers` list means "make it the default when nothing is connected".
-    struct ProfileSuggestion: Equatable {
-        let microphone: AudioDevice
-        let triggers: [ConnectedDevice]
-        let defaultTrigger: ConnectedDevice?
-    }
-    
     struct ConnectedDevice: Identifiable, Equatable, Codable {
         let id: String   // CoreAudio device UID
         let name: String
@@ -216,10 +208,9 @@ class MicrophoneService: ObservableObject {
     
     // MARK: - Picking and profiles
     
-    /// Uses `device` now, until the connected devices change or another mic
-    /// is picked. Returns an offer to make this choice automatic, if useful.
-    @discardableResult
-    func selectMicrophone(_ device: AudioDevice) -> ProfileSuggestion? {
+    /// Uses `device` for now, until the automatic choice changes or another
+    /// mic is picked. Permanent rules live in the profile editor.
+    func selectMicrophone(_ device: AudioDevice) {
         let automatic = automaticMicrophone()
         if automatic?.id == device.id {
             // Picking what would be chosen anyway just ends a manual pick.
@@ -229,13 +220,6 @@ class MicrophoneService: ObservableObject {
             manualOverrideBaseline = automatic?.id
         }
         updateCurrentMicrophone()
-        
-        guard automatic?.id != device.id else { return nil }
-        let triggers = connectedDevices
-        let preferred = matchingProfile()?.trigger
-            ?? triggers.first { trigger in !profiles.contains { $0.trigger.id == trigger.id } }
-            ?? triggers.first
-        return ProfileSuggestion(microphone: device, triggers: triggers, defaultTrigger: preferred)
     }
     
     /// "Always": use `microphone` whenever `trigger` is connected. Updates the
