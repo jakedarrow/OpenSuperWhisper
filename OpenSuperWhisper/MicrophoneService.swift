@@ -21,6 +21,16 @@ class MicrophoneService: ObservableObject {
     
     /// The profile currently deciding the mic (nil: fallback or manual pick).
     @Published private(set) var activeProfile: MicProfile?
+    /// Shows the profile editor in the main window; set from the in-window
+    /// mic picker or the menu bar's "Edit Profiles…".
+    @Published var isProfileEditorShown = false
+    
+    /// One line on how the current mic was chosen, for the pickers.
+    var selectionStatus: String {
+        if manualOverride != nil { return "Manual pick until your setup changes" }
+        if let activeProfile { return "Auto: \(label(for: activeProfile.trigger)) connected" }
+        return "Auto: default mic"
+    }
     /// A mic picked by hand. It holds until the automatic choice changes
     /// (a profile's device comes or goes), its mic disappears, or another mic
     /// is picked.

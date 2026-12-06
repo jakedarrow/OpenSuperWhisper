@@ -1165,7 +1165,6 @@ struct TranscriptionView: View {
 struct MicrophonePickerIconView: View {
     @ObservedObject var microphoneService: MicrophoneService
     @State private var showMenu = false
-    @State private var showProfiles = false
     @Environment(\.colorScheme) private var colorScheme
     
     private var builtInMicrophones: [MicrophoneService.AudioDevice] {
@@ -1201,7 +1200,7 @@ struct MicrophonePickerIconView: View {
                 Divider().padding(.vertical, 4)
                 Button(action: {
                     showMenu = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { showProfiles = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { microphoneService.isProfileEditorShown = true }
                 }) {
                     HStack {
                         Image(systemName: "slider.horizontal.3")
@@ -1217,7 +1216,7 @@ struct MicrophonePickerIconView: View {
             .frame(minWidth: 260)
             .padding(.vertical, 8)
         }
-        .sheet(isPresented: $showProfiles) {
+        .sheet(isPresented: $microphoneService.isProfileEditorShown) {
             MicrophoneProfilesView(microphoneService: microphoneService)
         }
     }
@@ -1227,16 +1226,16 @@ struct MicrophonePickerIconView: View {
         HStack(spacing: 6) {
             if microphoneService.manualOverride != nil {
                 Image(systemName: "hand.point.up.left")
-                Text("Manual pick until your setup changes")
+                Text(microphoneService.selectionStatus)
                 Spacer()
                 Button("Back to auto") { microphoneService.clearManualOverride() }
                     .buttonStyle(.link)
-            } else if let profile = microphoneService.activeProfile {
+            } else if microphoneService.activeProfile != nil {
                 Image(systemName: "bolt.fill")
-                Text("Auto: \(microphoneService.label(for: profile.trigger)) connected")
+                Text(microphoneService.selectionStatus)
             } else {
                 Image(systemName: "bolt.fill")
-                Text("Auto: default mic")
+                Text(microphoneService.selectionStatus)
             }
         }
         .font(.caption)

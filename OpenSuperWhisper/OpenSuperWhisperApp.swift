@@ -263,6 +263,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         let microphoneMenu = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         
+        let statusLine = NSMenuItem(title: microphoneService.selectionStatus, action: nil, keyEquivalent: "")
+        statusLine.isEnabled = false
+        submenu.addItem(statusLine)
+        if microphoneService.manualOverride != nil {
+            let backToAuto = NSMenuItem(title: "Back to Auto", action: #selector(backToAutoMicrophone), keyEquivalent: "")
+            backToAuto.target = self
+            submenu.addItem(backToAuto)
+        }
+        submenu.addItem(NSMenuItem.separator())
+        
         let microphones = microphoneService.availableMicrophones
         let currentMic = microphoneService.currentMicrophone
         
@@ -311,6 +321,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             }
         }
         
+        submenu.addItem(NSMenuItem.separator())
+        let editProfiles = NSMenuItem(title: "Edit Profiles…", action: #selector(editMicrophoneProfiles), keyEquivalent: "")
+        editProfiles.target = self
+        submenu.addItem(editProfiles)
+        
         microphoneMenu.submenu = submenu
         menu.addItem(microphoneMenu)
         
@@ -324,6 +339,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard let device = sender.representedObject as? MicrophoneService.AudioDevice else { return }
         microphoneService.selectMicrophone(device)
         updateStatusBarMenu()
+    }
+    
+    @objc private func backToAutoMicrophone() {
+        microphoneService.clearManualOverride()
+        updateStatusBarMenu()
+    }
+    
+    @objc private func editMicrophoneProfiles() {
+        showMainWindow()
+        microphoneService.isProfileEditorShown = true
     }
     
     @objc private func statusBarButtonClicked(_ sender: Any) {
